@@ -10,6 +10,13 @@ Technical Support: modules-support@netim.com
 
 # Features
 
+## Transfer codes for imported TLDs
+
+FOSSBilling stores a single **Require transfer code** flag. In the default checkout, No still allows customers to enter a code after the transfer check. The flag cannot distinguish optional codes from unsupported codes.
+
+Netim reports EPP support through `HasEppCode`. The adapter maps 1 to Yes and 0 or an unset value to No. This policy can require a code even when a registry accepts a transfer without one. Select No for those TLDs to allow customers to leave the field blank.
+
+
 __Domain Management__
 - Domain Registration
 - Domain Transfer

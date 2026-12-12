@@ -12,6 +12,7 @@
  */
 
 require_once __DIR__ . "/Netim/api/APISoap.php";
+require_once __DIR__ . "/Netim/lib/TldPricing.php";
 require_once(__DIR__ . "/Netim/api/NetimAPIException.php");
 require_once(__DIR__ . "/Netim/lib/NormalizedContact.php");
 
@@ -112,6 +113,23 @@ class Registrar_Adapter_Netim extends Registrar_AdapterAbstract
                 ),
             ),
         );
+    }
+
+    /**
+     * Return standard reseller costs, with detailed terms for requested suffixes.
+     */
+    public function getTldPricing(array $tlds = []): array
+    {
+        try {
+            $api = new Netim\TldPricing($this->config['Username'], $this->config['Password'], $this->_testMode);
+            try {
+                return $api->quotes($tlds, $this->getLog());
+            } finally {
+                $api->sessionClose();
+            }
+        } catch (Throwable) {
+            throw new Registrar_Exception('Unable to retrieve Netim TLD pricing. Check the registrar account and API availability.');
+        }
     }
 
     /**
