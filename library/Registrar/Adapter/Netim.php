@@ -31,7 +31,6 @@ class Registrar_Adapter_Netim extends Registrar_AdapterAbstract
     private const PATH_LOG = "./library/Registrar/Adapter/Netim";
     private const DIR_LOG = "logs";
     private const FILE_LOG = "netim.log";
-    private const TLDLIST_URL = "https://www.netim.com/tld-list.xml";
 
     public function __construct($options)
     {
@@ -141,7 +140,7 @@ class Registrar_Adapter_Netim extends Registrar_AdapterAbstract
         $tlds = [];
 
         # Download datas
-        $xmlstr = file_get_contents(self::TLDLIST_URL);
+        $xmlstr = file_get_contents(Netim\TldCatalogue::url($this->_testMode));
 
         if (!empty($xmlstr)) {
             # Parse xml to build the array of data

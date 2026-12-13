@@ -2,7 +2,11 @@
 
 declare(strict_types=1);
 
+use Netim\TldCatalogue;
 use Netim\TldPricing;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
 use Psr\Log\NullLogger;
 
 require_once dirname(__DIR__, 2) . '/library/Registrar/Adapter/Netim.php';
@@ -12,8 +16,11 @@ final class NetimPricingFixture extends TldPricing
     public int $lists = 0;
     public array $lookups = [];
 
-    public function __construct(public array $rows, public array $details = [])
+    public function __construct(public array $rows, public array $details = [], ?TldCatalogue $catalogue = null)
     {
+        $this->termsCatalogue = $catalogue ?? new TldCatalogue(true, new ArrayAdapter(), new MockHttpClient([
+            new MockResponse('<tld-list>' . netimXmlEntry('fixture') . '</tld-list>'),
+        ]));
     }
 
     public function __destruct()
@@ -65,10 +72,10 @@ test('Netim advertises pricing and lists valid standard costs without detail req
 });
 
 test('Netim requests details once per selected available suffix', function (): void {
-    $api = new NetimPricingFixture([(object) ['tld' => 'com'], (object) ['tld' => 'co.uk']], [
+    $api = new NetimPricingFixture([(object) ['tld' => 'com'], (object) ['tld' => 'co.uk', 'Fee4Restore' => 42]], [
         'CO.UK' => [
             'FeeCurrency' => 'eur', 'PeriodCreate' => '2 – 4;3;6', 'HasEppCode' => 0,
-            'DelaiRenewAfterExpiration' => 0, 'DelaiRestoreAfterDelete' => 30, 'Fee4Restore' => 42,
+            'DelaiRenewAfterExpiration' => 0, 'DelaiRestoreAfterDelete' => 30, 'Fee4Restore' => 99,
         ],
     ]);
     $result = $api->quotes(['.co.uk', 'CO.UK', '.missing'], new NullLogger());
@@ -100,7 +107,7 @@ test('Netim rejects ambiguous prices and invalid selections', function (): void 
 
 test('Netim maps transfer code support to a boolean', function (array $fields, bool $expected): void {
     $api = new NetimPricingFixture([(object) ['tld' => 'com']], [
-        'COM' => $fields + ['FeeCurrency' => 'EUR'],
+        'COM' => $fields + ['FeeCurrency' => 'EUR', 'PeriodCreate' => '1-10'],
     ]);
     $quote = $api->quotes(['.com'], new NullLogger())['.com'];
     expect($quote['registration']['require_transfer_code'])->toBe($expected);
@@ -147,4 +154,86 @@ test('maps Netim dropdown dependencies to domain keys and rejects ambiguous refe
         ->and($converted['fields'][1]['pattern'])->toBe('^[0-9]{9}$');
     $fields[] = array_replace($fields[1], ['Key' => 'other']);
     expect(fn () => Netim\Fields::convert($fields, []))->toThrow(InvalidArgumentException::class);
+});
+
+function netimXmlEntry(string $name, string $years = '1:2:5:10'): string
+{
+    return '<extension name="' . $name . '"><PeriodCreate>' . $years . '</PeriodCreate>'
+        . '<HasEppCode>1</HasEppCode><DelaiRenewAfterExpiration>15</DelaiRenewAfterExpiration>'
+        . '<DelaiRestoreAfterDelete>30</DelaiRestoreAfterDelete></extension>';
+}
+
+test('846 selected TLDs use one XML download and only 26 SOAP detail calls across reviews', function (): void {
+    $rows = $details = $selection = [];
+    $xml = '<tld-list>';
+    for ($i = 1; $i <= 846; ++$i) {
+        $name = 'test' . $i;
+        $rows[] = (object) ['tld' => $name, 'Fee4Restore' => 50];
+        $selection[] = '.' . $name;
+        if ($i <= 820) {
+            $xml .= netimXmlEntry($name);
+        } else {
+            $details[strtoupper($name)] = ['Tld' => $name, 'PeriodCreate' => '2-4', 'HasEppCode' => 0, 'DelaiRestoreAfterDelete' => 30];
+        }
+    }
+    $client = new MockHttpClient([new MockResponse($xml . '</tld-list>')]);
+    $cache = new ArrayAdapter();
+    $api = new NetimPricingFixture($rows, $details, new TldCatalogue(true, $cache, $client));
+    $api->quotes([], new NullLogger(), true);
+    expect($client->getRequestsCount())->toBe(0);
+    $result = $api->quotes($selection, new NullLogger(), true);
+    expect($api->lists)->toBe(2)
+        ->and($api->lookups)->toBe(array_keys($details))
+        ->and($result['.test1']['registration']['years'])->toBe([1, 2, 5, 10])
+        ->and($result['.test1']['redemption']['renewal_grace_days'])->toBe(15)
+        ->and($result['.test846']['registration']['years'])->toBe([2, 3, 4]);
+
+    $rows[845]->Fee4Restore = 71;
+    $next = new NetimPricingFixture($rows, [], new TldCatalogue(true, $cache, $client));
+    $again = $next->quotes($selection, new NullLogger());
+    expect($client->getRequestsCount())->toBe(1)
+        ->and($next->lookups)->toBe([])
+        ->and($again['.test846']['redemption']['restore_cost'])->toBe(71.0);
+});
+
+test('OTE and live keep separate XML and SOAP settings for the same suffixes', function (): void {
+    $cache = new ArrayAdapter();
+    $client = new MockHttpClient([
+        new MockResponse('<tld-list>' . netimXmlEntry('UK', '1') . '</tld-list>'),
+        new MockResponse('<tld-list>' . netimXmlEntry('uk', '2') . '</tld-list>'),
+    ]);
+    foreach ([true, false] as $sandbox) {
+        $years = $sandbox ? 1 : 2;
+        $api = new NetimPricingFixture([(object) ['tld' => 'uk'], (object) ['tld' => 'ar.com']], [
+            'AR.COM' => ['PeriodCreate' => (string) $years],
+        ], new TldCatalogue($sandbox, $cache, $client));
+        $result = $api->quotes(['.uk', '.ar.com'], new NullLogger());
+        expect($client->getRequestsCount())->toBe($years)
+            ->and($api->lookups)->toBe(['AR.COM'])
+            ->and($result['.uk']['registration']['years'])->toBe([$years])
+            ->and($result['.ar.com']['registration']['years'])->toBe([$years]);
+    }
+});
+
+test('a failed SOAP lookup cannot poison the cache', function (): void {
+    $api = new NetimPricingFixture([(object) ['tld' => 'ar.com']], ['AR.COM' => ['Tld' => 'wrong']]);
+    expect(fn () => $api->quotes(['.ar.com'], new NullLogger()))->toThrow(UnexpectedValueException::class);
+    $api->details['AR.COM'] = ['Tld' => 'ar.com', 'PeriodCreate' => '2'];
+    expect($api->quotes(['.ar.com'], new NullLogger())['.ar.com']['registration']['years'])->toBe([2])
+        ->and($api->lookups)->toBe(['AR.COM', 'AR.COM']);
+});
+
+test('an unavailable XML feed cannot cause an unbounded SOAP loop', function (): void {
+    $client = new MockHttpClient([new MockResponse('', ['http_code' => 503])]);
+    $catalogue = new TldCatalogue(true, new ArrayAdapter(), $client);
+    $keys = array_map(static fn (int $i): string => '.test' . $i, range(1, 846));
+    $requests = [];
+    $lookup = static function (string $name) use (&$requests): object {
+        $requests[] = $name;
+
+        return (object) ['Tld' => $name, 'PeriodCreate' => '1-10'];
+    };
+    expect(fn () => $catalogue->resolve($keys, $lookup, new NullLogger()))
+        ->toThrow(RuntimeException::class, 'lookup safety limit')
+        ->and($requests)->toHaveCount(32);
 });

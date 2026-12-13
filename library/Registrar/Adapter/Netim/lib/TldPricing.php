@@ -7,11 +7,19 @@ namespace Netim;
 use Psr\Log\LoggerInterface;
 
 require_once __DIR__ . '/FieldCatalogue.php';
+require_once __DIR__ . '/TldCatalogue.php';
 
 class TldPricing extends APISoap
 {
     public const OTE_URL = 'https://oteapi.netim.com/2.0/api-secured.wsdl';
     public const PROD_URL = 'https://api.netim.com/2.0/api-secured.wsdl';
+
+    protected ?TldCatalogue $termsCatalogue = null;
+
+    public function __construct(string $userID, string $password, private readonly bool $sandbox = false)
+    {
+        parent::__construct($userID, $password, $sandbox);
+    }
 
     protected function fieldCatalogue(LoggerInterface $logger): array
     {
@@ -22,7 +30,7 @@ class TldPricing extends APISoap
     {
         $requested = [];
         foreach ($tlds as $tld) {
-            $key = self::suffix($tld);
+            $key = TldCatalogue::suffix($tld);
             if ($key === null) {
                 throw new \InvalidArgumentException('Invalid requested TLD.');
             }
@@ -30,9 +38,10 @@ class TldPricing extends APISoap
         }
 
         $catalogue = [];
+        $restore = [];
         $invalid = 0;
         foreach ($this->domainPriceList() as $row) {
-            $key = self::suffix($row->tld ?? null);
+            $key = TldCatalogue::suffix($row->tld ?? null);
             if ($key === null) {
                 ++$invalid;
                 continue;
@@ -43,6 +52,7 @@ class TldPricing extends APISoap
             if (isset($catalogue[$key])) {
                 throw new \UnexpectedValueException('Duplicate Netim TLD.');
             }
+            $restore[$key] = $row->Fee4Restore ?? null;
             // Netim bills reseller price list entries in EUR. Only transfer can be free.
             $catalogue[$key] = [
                 'currency' => 'EUR',
@@ -61,15 +71,12 @@ class TldPricing extends APISoap
             throw new \UnexpectedValueException('Empty Netim price list.');
         }
 
-        foreach ($requested as $key => $_) {
-            if (!isset($catalogue[$key])) {
-                continue;
+        if ($requested && $catalogue) {
+            $this->termsCatalogue ??= TldCatalogue::create($this->sandbox);
+            $details = $this->termsCatalogue->resolve(array_keys($catalogue), $this->domainTldInfo(...), $logger);
+            foreach ($details as $key => $settings) {
+                $catalogue[$key] += self::terms((object) $settings, $restore[$key]);
             }
-            $details = $this->domainTldInfo(strtoupper(substr($key, 1)));
-            if (isset($details->Tld) && self::suffix($details->Tld) !== $key) {
-                throw new \UnexpectedValueException('Unexpected Netim TLD details.');
-            }
-            $catalogue[$key] += self::terms($details);
         }
 
         if (!$includeFields) {
@@ -91,26 +98,6 @@ class TldPricing extends APISoap
         unset($quote);
 
         return $catalogue;
-    }
-
-    private static function suffix(mixed $value): ?string
-    {
-        if (!is_string($value)) {
-            return null;
-        }
-        $value = trim($value);
-        if (str_starts_with($value, '.')) {
-            $value = substr($value, 1);
-        }
-        if ($value === '' || strlen($value) > 1024) {
-            return null;
-        }
-        $ascii = idn_to_ascii($value, IDNA_USE_STD3_RULES | IDNA_NONTRANSITIONAL_TO_ASCII, INTL_IDNA_VARIANT_UTS46);
-        if (!$ascii || strlen($ascii) > 253 || str_ends_with($ascii, '.')) {
-            return null;
-        }
-
-        return '.' . strtolower($ascii);
     }
 
     private static function cost(mixed $value, bool $allowZero = false): ?float
@@ -139,12 +126,8 @@ class TldPricing extends APISoap
         return $days === false ? null : $days;
     }
 
-    private static function terms(object $details): array
+    private static function terms(object $details, mixed $restore): array
     {
-        $currency = $details->FeeCurrency ?? null;
-        if (!is_string($currency) || !preg_match('/^[A-Z]{3}$/D', strtoupper(trim($currency)))) {
-            throw new \UnexpectedValueException('Invalid Netim fee currency.');
-        }
         $days = self::days($details->DelaiRestoreAfterDelete ?? null);
 
         return [
@@ -153,11 +136,11 @@ class TldPricing extends APISoap
                 'require_transfer_code' => in_array($details->HasEppCode ?? null, [1, '1', true], true),
             ],
             'redemption' => [
-                'currency' => strtoupper(trim($currency)),
+                'currency' => 'EUR',
                 'renewal_grace_days' => self::days($details->DelaiRenewAfterExpiration ?? null),
                 'grace_cost' => null,
                 'redemption_days' => $days,
-                'restore_cost' => $days === 0 ? null : self::cost($details->Fee4Restore ?? null, $days !== null),
+                'restore_cost' => $days === 0 ? null : self::cost($restore, $days !== null),
             ],
         ];
     }
@@ -168,7 +151,7 @@ class TldPricing extends APISoap
             return null;
         }
         $years = [];
-        foreach (explode(';', $period) as $part) {
+        foreach (explode(';', str_replace(':', ';', $period)) as $part) {
             if (!preg_match('/^\s*([1-9][0-9]{0,4})(?:\s*[-–]\s*([1-9][0-9]{0,4}))?\s*$/uD', $part, $match)) {
                 return null;
             }
