@@ -118,12 +118,12 @@ class Registrar_Adapter_Netim extends Registrar_AdapterAbstract
     /**
      * Return standard reseller costs, with detailed terms for requested suffixes.
      */
-    public function getTldPricing(array $tlds = []): array
+    public function getTldPricing(array $tlds = [], bool $includeFields = false): array
     {
         try {
             $api = new Netim\TldPricing($this->config['Username'], $this->config['Password'], $this->_testMode);
             try {
-                return $api->quotes($tlds, $this->getLog());
+                return $api->quotes($tlds, $this->getLog(), $includeFields);
             } finally {
                 $api->sessionClose();
             }

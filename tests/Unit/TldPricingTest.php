@@ -20,6 +20,16 @@ final class NetimPricingFixture extends TldPricing
     {
     }
 
+    public int $fieldLoads = 0;
+    public array $fields = [];
+
+    protected function fieldCatalogue(\Psr\Log\LoggerInterface $logger): array
+    {
+        ++$this->fieldLoads;
+
+        return $this->fields;
+    }
+
     public function domainPriceList(): array
     {
         ++$this->lists;
@@ -100,3 +110,41 @@ test('Netim maps transfer code support to a boolean', function (array $fields, b
     'missing' => [[], false],
     'invalid' => [['HasEppCode' => 2], false],
 ]);
+
+test('returns fields for discovery and review and blocks unsafe definitions without losing prices', function (): void {
+    $api = new NetimPricingFixture([(object) ['tld' => 'aero'], (object) ['tld' => 'tw']], [
+        'AERO' => ['FeeCurrency' => 'EUR', 'HasEppCode' => 1],
+    ]);
+    $fields = [['key' => 'AERO_AUTHID', 'type' => 'text', 'label' => 'ID']];
+    $api->fields = ['.aero' => ['fields' => $fields, 'missing' => ['ID']], '.tw' => ['error' => 'ambiguous']];
+    $prices = $api->quotes([], new NullLogger());
+    $details = $api->quotes(['.aero'], new NullLogger());
+    expect($api->fieldLoads)->toBe(0)
+        ->and($prices['.tw'])->not->toHaveKey('registration')
+        ->and($details['.aero']['registration'])->not->toHaveKey('additional_fields')
+        ->and($details['.aero']['registration']['require_transfer_code'])->toBeTrue();
+
+    $list = $api->quotes([], new NullLogger(), true);
+    $review = $api->quotes(['.aero'], new NullLogger(), true);
+    expect($api->fieldLoads)->toBe(2);
+    expect($list['.aero']['registration']['additional_fields'])->toBe($fields)
+        ->and($list['.tw']['registration']['additional_fields_blocked'])->toBeTrue()
+        ->and($review['.aero']['registration']['additional_fields'])->toBe($fields)
+        ->and($review['.aero']['registration']['missing_translations'])->toBe(['ID'])
+        ->and($review['.aero']['registration']['require_transfer_code'])->toBeTrue();
+    $api->fields = [];
+    expect($api->quotes([], new NullLogger(), true)['.aero'])->not->toHaveKey('registration');
+});
+
+test('maps Netim dropdown dependencies to domain keys and rejects ambiguous references', function (): void {
+    $fields = [
+        ['Key' => 'kind', 'Id' => 1, 'Name' => '{{kind}}', 'Type' => 'dropdown',
+            'Items' => [['Description' => 'Business', 'Value' => 'ORG', 'Requires' => [2]]]],
+        ['Key' => 'ID|DOM', 'Id' => 2, 'Name' => 'Number', 'Type' => 'text', 'Regex' => '^[0-9]{9}$', 'Syntax' => 'Nine digits'],
+    ];
+    $converted = Netim\Fields::convert($fields, ['kind' => 'Category']);
+    expect($converted['fields'][0]['options'][0]['requires'])->toBe(['netim-domain-ID'])
+        ->and($converted['fields'][1]['pattern'])->toBe('^[0-9]{9}$');
+    $fields[] = array_replace($fields[1], ['Key' => 'other']);
+    expect(fn () => Netim\Fields::convert($fields, []))->toThrow(InvalidArgumentException::class);
+});

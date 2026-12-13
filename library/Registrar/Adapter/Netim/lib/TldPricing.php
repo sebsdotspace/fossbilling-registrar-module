@@ -6,12 +6,19 @@ namespace Netim;
 
 use Psr\Log\LoggerInterface;
 
+require_once __DIR__ . '/FieldCatalogue.php';
+
 class TldPricing extends APISoap
 {
     public const OTE_URL = 'https://oteapi.netim.com/2.0/api-secured.wsdl';
     public const PROD_URL = 'https://api.netim.com/2.0/api-secured.wsdl';
 
-    public function quotes(array $tlds, LoggerInterface $logger): array
+    protected function fieldCatalogue(LoggerInterface $logger): array
+    {
+        return (new FieldCatalogue(PATH_DATA . '/registrar/netim'))->load($logger);
+    }
+
+    public function quotes(array $tlds, LoggerInterface $logger, bool $includeFields = false): array
     {
         $requested = [];
         foreach ($tlds as $tld) {
@@ -64,6 +71,24 @@ class TldPricing extends APISoap
             }
             $catalogue[$key] += self::terms($details);
         }
+
+        if (!$includeFields) {
+            return $catalogue;
+        }
+
+        $fields = $this->fieldCatalogue($logger);
+        foreach ($catalogue as $key => &$quote) {
+            $definition = $fields[$key] ?? [];
+            if (isset($definition['error'])) {
+                $quote['registration']['additional_fields_blocked'] = true;
+            } elseif (isset($definition['fields'])) {
+                $quote['registration']['additional_fields'] = $definition['fields'];
+                if (!empty($definition['missing'])) {
+                    $quote['registration']['missing_translations'] = $definition['missing'];
+                }
+            }
+        }
+        unset($quote);
 
         return $catalogue;
     }
