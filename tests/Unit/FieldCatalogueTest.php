@@ -18,6 +18,7 @@ function netimReleasePage(string $version): MockResponse
 function netimArchive(string $version): MockResponse
 {
     $path = (new Filesystem())->tempnam(sys_get_temp_dir(), 'netim-');
+
     try {
         $zip = new ZipArchive();
         $zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE);

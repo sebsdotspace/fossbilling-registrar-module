@@ -32,9 +32,10 @@ final class FieldCatalogue
         $file = $this->directory . '/netim-fields.json';
         $cached = [];
         $lock = null;
+
         try {
             $fs = new Filesystem();
-            $fs->mkdir($this->directory, 0700);
+            $fs->mkdir($this->directory, 0o700);
             $cached = $this->read($file);
             if ($cached && time() - filemtime($file) < self::REFRESH) {
                 return $cached['rows'];
@@ -123,6 +124,7 @@ final class FieldCatalogue
             $body .= $chunk->getContent();
             if (strlen($body) > 2097152) {
                 $response->cancel();
+
                 throw new \RuntimeException('Netim download too large.');
             }
         }
@@ -137,11 +139,13 @@ final class FieldCatalogue
         }
         $zip = new \ZipArchive();
         $path = $fs->tempnam($this->directory, 'fields-');
+
         try {
             $fs->dumpFile($path, $bytes);
             if ($zip->open($path, \ZipArchive::RDONLY) !== true) {
                 throw new \RuntimeException('Invalid Netim archive.');
             }
+
             try {
                 $info = $this->entry($zip, 'VERSION.txt');
                 if (trim(explode("\n", $info, 2)[0]) !== 'Version: ' . $version) {
@@ -164,10 +168,12 @@ final class FieldCatalogue
             if (!$ascii || isset($rows['.' . $ascii]) || !$fields || !is_array($fields) || !array_is_list($fields)) {
                 throw new \RuntimeException('Invalid Netim definitions.');
             }
+
             try {
                 $row = Fields::convert($fields, $translations);
             } catch (\InvalidArgumentException $e) {
                 $rows['.' . $ascii] = ['error' => $e->getMessage()];
+
                 continue;
             }
             if (class_exists(TldFieldDefinitions::class)) {

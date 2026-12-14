@@ -41,6 +41,7 @@ final class TldCatalogue
     public function resolve(array $suffixes, callable $lookup, LoggerInterface $logger): array
     {
         $prefix = $this->sandbox ? 'ote.' : 'live.';
+
         try {
             $index = $this->cache->get($prefix . 'xml', function (ItemInterface $item): array {
                 $item->expiresAfter(self::LIFETIME);
@@ -57,12 +58,14 @@ final class TldCatalogue
         foreach ($suffixes as $key) {
             if (isset($index[$key])) {
                 $result[$key] = $index[$key];
+
                 continue;
             }
 
             $result[$key] = $this->cache->get($prefix . 'detail' . $key, static function (ItemInterface $item) use ($key, $lookup, &$calls, $logger): array {
                 if (++$calls > self::MAX_LOOKUPS) {
                     $logger->warning('Too many missing Netim TLD details. Check the XML catalogue before retrying.');
+
                     throw new \RuntimeException('Netim TLD lookup safety limit reached.');
                 }
                 $details = $lookup(strtoupper(substr($key, 1)));
@@ -106,6 +109,7 @@ final class TldCatalogue
             $body .= $chunk->getContent();
             if (strlen($body) > 8388608) {
                 $response->cancel();
+
                 throw new \UnexpectedValueException('Oversized Netim XML.');
             }
         }

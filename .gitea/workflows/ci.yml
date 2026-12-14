@@ -35,25 +35,23 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           path: consumer
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Prepare Netim registrar adapter
         id: prepare
-        run: |
-          cd consumer
-          mkdir /opt/fossbilling/extension
-          cp -a . /opt/fossbilling/extension/
+        run: cd consumer && bash .gitea/checks.sh prepare
 
       - name: PHP syntax
         run: fb-ci syntax
 
       - name: PHPStan
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        run: fb-ci phpstan
+        run: cd consumer && bash .gitea/checks.sh phpstan
 
       - name: PHP-CS-Fixer
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        run: fb-ci style
+        run: cd consumer && bash .gitea/checks.sh style
 
       - name: Pest unit tests
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
@@ -72,24 +70,24 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          path: consumer
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Prepare Netim registrar adapter
         id: prepare
-        run: |
-          mkdir /opt/fossbilling/extension
-          cp -a . /opt/fossbilling/extension/
+        run: cd consumer && bash .gitea/checks.sh prepare
 
       - name: PHP syntax
         run: fb-ci syntax
 
       - name: PHPStan
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        run: fb-ci phpstan
+        run: cd consumer && bash .gitea/checks.sh phpstan
 
       - name: PHP-CS-Fixer
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        run: fb-ci style
+        run: cd consumer && bash .gitea/checks.sh style
 
       - name: Pest unit tests
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}

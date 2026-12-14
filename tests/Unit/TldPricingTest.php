@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 use Netim\TldCatalogue;
 use Netim\TldPricing;
+use Psr\Log\NullLogger;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
-use Psr\Log\NullLogger;
 
 require_once dirname(__DIR__, 2) . '/library/Registrar/Adapter/Netim.php';
 
@@ -30,7 +30,7 @@ final class NetimPricingFixture extends TldPricing
     public int $fieldLoads = 0;
     public array $fields = [];
 
-    protected function fieldCatalogue(\Psr\Log\LoggerInterface $logger): array
+    protected function fieldCatalogue(Psr\Log\LoggerInterface $logger): array
     {
         ++$this->fieldLoads;
 

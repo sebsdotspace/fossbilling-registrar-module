@@ -12,7 +12,7 @@
  */
 
 require_once __DIR__ . "/Netim/api/APISoap.php";
-require_once __DIR__ . "/Netim/lib/TldPricing.php";
+require_once __DIR__ . '/Netim/lib/TldPricing.php';
 require_once(__DIR__ . "/Netim/api/NetimAPIException.php");
 require_once(__DIR__ . "/Netim/lib/NormalizedContact.php");
 
@@ -121,6 +121,7 @@ class Registrar_Adapter_Netim extends Registrar_AdapterAbstract
     {
         try {
             $api = new Netim\TldPricing($this->config['Username'], $this->config['Password'], $this->_testMode);
+
             try {
                 return $api->quotes($tlds, $this->getLog(), $includeFields);
             } finally {

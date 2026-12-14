@@ -40,10 +40,12 @@ class TldPricing extends APISoap
         $catalogue = [];
         $restore = [];
         $invalid = 0;
+        /** @var object $row */
         foreach ($this->domainPriceList() as $row) {
             $key = TldCatalogue::suffix($row->tld ?? null);
             if ($key === null) {
                 ++$invalid;
+
                 continue;
             }
             if ($requested && !isset($requested[$key])) {
