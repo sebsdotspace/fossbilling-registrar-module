@@ -1,0 +1,17 @@
+{
+    "manifest_version": 1,
+    "type": "domain-registrar",
+    "id": "netim",
+    "name": "Netim",
+    "version": "0.1.0-sebs.2",
+    "description": "Netim registrar adapter with TLD pricing and registrant field support.",
+    "author": {
+        "name": "Netim",
+        "url": "https://www.netim.com/"
+    },
+    "license": "GPL-3.0",
+    "requires": {
+        "php": ">=8.3",
+        "modules": {}
+    }
+}
