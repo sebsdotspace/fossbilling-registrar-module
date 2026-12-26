@@ -3,7 +3,7 @@
     "type": "domain-registrar",
     "id": "netim",
     "name": "Netim",
-    "version": "0.1.0-sebs.3",
+    "version": "1.0.1+sebs.1",
     "description": "Netim registrar adapter with TLD pricing and registrant field support.",
     "author": {
         "name": "Netim",
