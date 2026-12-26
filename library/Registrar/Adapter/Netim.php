@@ -27,7 +27,7 @@ class Registrar_Adapter_Netim extends Registrar_AdapterAbstract
         'logFunction' => null,
     );
 
-    private const MODULE_VERSION = "0.1";
+    private const MODULE_VERSION = "1.0.1";
     private const PATH_LOG = "./library/Registrar/Adapter/Netim";
     private const DIR_LOG = "logs";
     private const FILE_LOG = "netim.log";
