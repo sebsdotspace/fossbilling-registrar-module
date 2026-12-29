@@ -1,14 +1,28 @@
-# About the registrar module
-This module is the implementation of the domain name registrar extension for Netim in FOSSBilling application.
-To learn more about FOSSBilling, see https://fossbilling.org/
+# Netim for FOSSBilling — Seb's Space fork
 
-This module is licensed under the GNU General Public License v3.0. See the LICENSE file for more information.
+This community-maintained fork of [Netim’s official registrar adapter](https://github.com/netim-com/fossbilling-registrar-module) lets you test Netim with two FOSSBilling extensions before the changes are contributed upstream.
 
-Online documentation: https://support.netim.com/en/docs/fossbilling
+- [TLD Import](https://git.sebs.space/sebs-space/fossbilling-domainimport) discovers the suffixes available to your reseller account and imports registry settings and registrant fields for review.
+- [Domain Pricing Sync](https://git.sebs.space/sebs-space/fossbilling-domainpricing-sync) uses your Netim account prices to update selling prices for existing TLDs.
 
-Technical Support: modules-support@netim.com
+The fork also keeps separate live and sandbox credentials. It retains the original adapter’s domain registration, transfer, renewal, contact, privacy, registrar lock and nameserver features.
 
-# Features
+## Installation
+
+1. Download the [latest release](https://git.sebs.space/sebs-space/fossbilling-netim/releases) and extract it locally.
+2. Back up any existing Netim adapter. Copy the contents of the archive’s `library/` directory into the FOSSBilling `library/` directory, preserving the folder structure. This fork uses the same adapter name and files as the official version.
+3. In **Domain registration**, open Netim’s settings. Enable **Test mode**, enter your Netim OT&E reseller credentials and save.
+4. Install [Domain Pricing Sync](https://git.sebs.space/sebs-space/fossbilling-domainpricing-sync) before [TLD Import](https://git.sebs.space/sebs-space/fossbilling-domainimport). Skip these extensions if you only need the registrar adapter.
+
+## Test the integration
+
+Use a test FOSSBilling installation. Test mode selects Netim’s sandbox, but changes you apply to the local TLD catalogue and selling prices still take effect.
+
+1. In TLD Import, select Netim and preview the available suffixes.
+2. Select a few TLDs, including one with additional registrant requirements. Review the registration periods, transfer code settings and required fields before activating any TLD.
+3. In Domain Pricing Sync, compare the quoted renewal prices for those TLDs with your sandbox account.
+
+Displaying and validating additional fields at checkout requires a compatible FOSSBilling core. See [FOSSBilling PR #4790](https://github.com/FOSSBilling/FOSSBilling/pull/4790) and the [integration notes](NETIM-FIELDS.md).
 
 ## Live and sandbox accounts
 
@@ -30,38 +44,6 @@ FOSSBilling stores a single **Require transfer code** flag. In the default check
 
 Netim reports EPP support through `HasEppCode`. Only 1 sets the requirement to Yes. Other values, including 2 in the XML lists, leave it at No. This policy can require a code even when a registry accepts a transfer without one. Select No for those TLDs to allow customers to leave the field blank.
 
-
-__Domain Management__
-- Domain Registration
-- Domain Transfer
-- Domain Renewal
-- Domain Registrar Lock
-- Domain Whois privacy
-- Support for AuthInfo Code (Domain Authorization Code)
-- Faster availability check by Netim
-
-__Contact Management__
-- Update of contact information
-- Full support of Latin character set (LATIN1 / LATIN-EXTA / LATIN-EXTB character sets)
-
-__DNS Nameserver Management__
-- Nameserver changes
-
-# Testing
-Our reseller service provides an OT&E platform so that all tests can be done before going live in production
-
-# About NETIM
-NETIM is an ICANN accredited registrar created in 2004.
-
-It is a worldwide registrar with more than 1000 tlds available and a large network of accreditation.
-In a highly competitive and fast-growing market, the NETIM values are transparency, honesty in ethics with a clear pricing policy and a quality based-service rewarded on TrustPilot. 
-
-Website: https://www.netim.com
-
-Technical Support:support@netim.com
-
-Sales Support:sales@netim.com
-
 ## Registrant fields for TLD Import
 
 Both environments use the same published additional-fields archive. On the first request with `getTldPricing($tlds, true)` the adapter checks [Netim's release page](https://support.netim.com/en/docs/resellers/modules/domain-additional-fields) and downloads the current field archive. It needs PHP Zip, Intl and Tokenizer, outbound HTTPS and write access to FOSSBilling's data directory. It reads the definitions and English translations without executing downloaded PHP.
@@ -71,3 +53,9 @@ The adapter stores netim-fields.json and its lock file in `PATH_DATA/registrar/n
 Pricing sync skips the field catalogue entirely. TLD Import requests the converted definitions in `registration.additional_fields` for discovery and review. Without a usable file, pricing and imports continue without field definitions and the adapter logs a warning. A known ambiguous definition blocks only its own suffix. Missing translations are flagged for review.
 
 The `netim-domain-` prefix represents Netim’s `|DOM` keys. Verify registrar submission before activating affected TLDs. See [integration notes](NETIM-FIELDS.md).
+
+## Support and licence
+
+Report issues with this fork to [Seb’s Space](https://git.sebs.space/sebs-space/fossbilling-netim/issues). For the original adapter, see [Netim’s FOSSBilling documentation](https://support.netim.com/en/docs/fossbilling).
+
+Licensed under the [GNU General Public License v3.0](LICENSE).
